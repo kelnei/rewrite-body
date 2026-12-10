@@ -43,8 +43,8 @@ jobs:
       # file and confirm it by hashing the download.
       GOLANGCI_LINT_VERSION: v2.15.0
       GOLANGCI_LINT_SHA256: 9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea
-      YAEGI_VERSION: v0.16.1
-      YAEGI_SHA256: 396e30227c21172324147a3c603a044a0cc0ed8bbda490fd34831905ff977f96
+      YAEGI_VERSION: v0.16.3
+      YAEGI_SHA256: edd92c07e89144b10556d1986eb18ab98d5aea7caf0ce64f91e8a5ba56405f8c
       CGO_ENABLED: 0
     defaults:
       run:
