@@ -83,9 +83,11 @@ tokens or credentials, and none ship with it.
   moved tag or branch upstream does not change what CI runs. Dependabot bumps
   the actions. Yaegi publishes no attestation, so its hash pins only the
   tarball that was current when it was recorded.
-* **The interpreter's standard library is frozen at Go 1.22.** Yaegi, not the
-  compiler, decides which APIs the plugin may call. That limits what a fix can
-  use. It is not a vulnerability.
+* **The interpreter's standard library is frozen at Go 1.22.** Yaegi v0,
+  Traefik's default plugin runtime, not the compiler, decides which APIs the
+  plugin may call. That limits what a fix can use. It is not a vulnerability.
+  Yaegi v2, which Traefik 3.8 offers as an experimental option, does not have
+  this limit, but a fix still has to work under v0.
 * **A rewritten response keeps the backend's `ETag`.** After an operator
   changes or removes a rewrite, a client holding the old rewritten page is
   told by its own cache that the tag still matches. The same keeps a partial

@@ -313,15 +313,17 @@ func (wrapper *ResponseWrapper) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 // status and headers, which is what a caller flushing ahead of its first write
 // is asking for.
 //
-// Under Traefik this is never called: Yaegi hands compiled code an
-// http.ResponseWriter wrapper around the interpreted value, and that wrapper
-// carries no other interface, so the proxy's check for an http.Flusher fails
-// and it stops flushing for the route -- measured against Traefik 3.7.9, where
-// a text/event-stream response that streams chunk by chunk without the plugin
-// arrives in one piece with it. A forwarded body still leaves as net/http's
-// response buffer fills rather than being held to the end, which is what keeps
-// a long stream moving. The method stays for compiled callers, and for the day
-// the interpreter grows the wrappers.
+// Under Yaegi v0, Traefik's default plugin runtime, this is never called: Yaegi
+// v0 hands compiled code an http.ResponseWriter wrapper around the interpreted
+// value, and that wrapper carries no other interface, so Traefik cannot flush
+// through it. Measured against Traefik 3.7.9 and 3.8.1, a text/event-stream
+// response that streams chunk by chunk without the plugin arrives in one piece
+// with it. A forwarded body still leaves as net/http's response buffer fills
+// rather than being held to the end, which is what keeps a long stream moving.
+//
+// Yaegi v2 gives its wrapper this method, and Traefik 3.8.1 calls it there: a
+// forwarded stream arrives as the backend flushes it, and a buffered response
+// sends its status and headers at once and its body when the rewrite is done.
 func (wrapper *ResponseWrapper) Flush() {
 	// If WriteHeader was already called from the caller, this is a NOOP.
 	// Otherwise, codeCatcher.code is actually a 200 here.

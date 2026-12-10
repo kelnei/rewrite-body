@@ -11,9 +11,9 @@ bodies with regular expressions — including bodies that arrive `gzip` or
 > which is itself a fork of Traefik's
 > [plugin-rewritebody](https://github.com/traefik/plugin-rewritebody). Neither
 > has taken a commit since November 2022. This one is kept working against
-> current Traefik: v1.3.1 is verified against Traefik 3.7.16, compiled and
-> under Yaegi. See [`CHANGELOG.md`](CHANGELOG.md) for what changed and
-> [`NOTICE`](NOTICE) for every modification relative to upstream.
+> current Traefik: v1.3.1 is verified against Traefik 3.8.1, compiled and under
+> both of Traefik's Yaegi runtimes. See [`CHANGELOG.md`](CHANGELOG.md) for what
+> changed and [`NOTICE`](NOTICE) for every modification relative to upstream.
 
 ## What it is good for
 
@@ -32,7 +32,8 @@ It works on any response body the plugin is allowed to buffer — see
 
 ## Requirements
 
-Traefik v3, verified against 3.7.16. The plugin has no Go dependencies.
+Traefik v3, verified against 3.8.1 with Yaegi v0, the default runtime, and with
+the experimental Yaegi v2. The plugin has no Go dependencies.
 
 ## Installation
 
@@ -230,19 +231,32 @@ serving the unrewritten page to a client that asked for HTML, at a price:
 
 * **A rewritten response is buffered in full.** A regular expression can match
   across the writes a backend makes, so the whole body has to be present before
-  any pattern runs. Budget one body's worth of memory per in-flight rewritten
-  request. To bound it, chain Traefik's
+  any pattern runs. Budget five to six times the body's size in memory per
+  in-flight rewritten request: against Traefik 3.8.1 under Yaegi v0, one
+  100 MiB rewrite raised Traefik's peak memory by 520 to 650 MB. To bound it,
+  chain Traefik's
   [Buffering middleware](https://doc.traefik.io/traefik/middlewares/http/buffering/),
   which can cap a response size.
 * **A monitored response that streams is buffered too**, and so arrives at the
   client when it finishes rather than as it is produced. That is inherent to
   rewriting. Keep streaming endpoints — Server-Sent Events, long-poll, chunked
   progress — out of `monitoring.types`, and they pass straight through.
-* **Traefik does not call the plugin's `Flush`.** Yaegi hands compiled code a
-  wrapper satisfying only `http.ResponseWriter`, so Traefik's check for an
-  `http.Flusher` fails and it stops flushing for the route. A forwarded body
-  still leaves as `net/http`'s own response buffer fills, so a long stream keeps
-  moving, but a stream under about 2 kB in total arrives at the end.
+* **Under Yaegi v0, Traefik does not call the plugin's `Flush`.** Yaegi v0
+  hands compiled code a wrapper satisfying only `http.ResponseWriter`, so
+  Traefik cannot flush through the plugin. A forwarded body still leaves as
+  `net/http`'s own response buffer fills, so a long stream keeps moving, but a
+  stream under about 2 kB in total arrives at the end. Under Yaegi v2, Traefik
+  calls it: a forwarded stream arrives as the backend flushes it, and a
+  rewritten response sends its status and headers at once and its body when
+  the rewrite is done.
+* **Under Yaegi v2, a request can put about 47 MiB through its rewrites.**
+  Yaegi v2 limits the CPU time of each request to 100 million steps, and counts
+  2 steps for each byte a regular expression reads. Every rewrite reads the
+  whole decoded body, so with one rule a body over 47.68 MiB (50,000,000 bytes)
+  cannot be rewritten, with two rules about half that, and so on. The client
+  then gets an empty reply, and Traefik logs `Panic in a goroutine of the
+  plugin` at ERROR, at most once a minute. Traefik has no setting for this
+  limit. Yaegi v0 has none.
 
 ## Development
 
@@ -267,18 +281,17 @@ under Yaegi.
 
 ### Traefik interprets this plugin, so its Go is not the Go you build with
 
-Traefik does not compile plugins. It runs them through
-[Yaegi](https://github.com/traefik/yaegi), and Traefik 3.7.16 pins
-`yaegi v0.16.1` — released April 2024, still the newest release, and lightly
-maintained since. Two consequences the compiler and `go test` will let you walk
-straight into:
+Traefik does not compile plugins. By default it runs them through
+[Yaegi](https://github.com/traefik/yaegi) v0, and Traefik 3.7.18 and later, 3.8
+included, pin `yaegi v0.16.3`. Two consequences the compiler and `go test` will
+let you walk straight into:
 
 **The standard library is frozen at Go 1.22.** Yaegi resolves stdlib names
-through symbol tables generated at its own release, and every table in v0.16.1
-is `go1_22_*`. Anything added to the standard library after that does not exist
-at runtime, whatever `go.mod` says. `httptest.NewRequestWithContext` (Go 1.23)
-is a worked example: it compiles, `go test` passes, and then the interpreter
-rejects it.
+through symbol tables generated at its own release. The newest tables in
+v0.16.3 are `go1_22_*`, and it uses them under every later Go. Anything added to
+the standard library after that does not exist at runtime, whatever `go.mod`
+says. `httptest.NewRequestWithContext` (Go 1.23) is a worked example: it
+compiles, `go test` passes, and then the interpreter rejects it.
 
 ```text
 package httptest "net/http/httptest" has no symbol NewRequestWithContext
@@ -297,6 +310,17 @@ trusting a change to the response path.
 None of this is what the `go` directive in `go.mod` controls. That is the
 minimum toolchain, and it constrains the compiler and the linters; Yaegi caps
 what the code may actually use.
+
+Traefik 3.8 can also run plugins on Yaegi v2, an experimental runtime that an
+operator turns on with `experimental.defaultRuntimeVersion: v2`. The plugin
+works under it, verified against Traefik 3.8.1, and neither consequence above
+holds there: Yaegi v2 accepts `httptest.NewRequestWithContext`, and Traefik
+calls `ResponseWrapper.Flush`. It limits the CPU time of each request instead,
+which caps how large a body a rewrite can take; see
+[Operating notes](#operating-notes). `.traefik.yml` does not ask for Yaegi v2,
+so the plugin runs where the operator puts it, and code here still has to work
+under Yaegi v0. `yaegi test` does not exist in Yaegi v2, so CI tests under v0
+only.
 
 ## Licence and credits
 
