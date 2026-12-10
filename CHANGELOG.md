@@ -2,11 +2,14 @@
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v1.3.2 — 2026-12-09
 
-Verified against Traefik 3.8.1 with Yaegi v0, Traefik's default plugin
+One change, to how much memory a rewrite holds, and verification against
+Traefik 3.8.1. The plugin works there with Yaegi v0, Traefik's default plugin
 runtime, and with Yaegi v2, which Traefik 3.8 offers as an experimental option.
-The plugin works under both. Configuration is unchanged.
+Under Yaegi v2 a request can put only about 47 MiB through its rewrites; see
+Known limitations. Configuration is unchanged and no exported API was removed
+or changed in signature, so upgrading is a version bump.
 
 ### Changed
 
