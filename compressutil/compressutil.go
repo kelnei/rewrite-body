@@ -27,17 +27,23 @@ func (readerError *ReaderError) Unwrap() error {
 	return readerError.cause
 }
 
-// Decode data in a bytes.Reader based on supplied encoding.
-func Decode(byteReader *bytes.Buffer, encoding string) ([]byte, error) {
+// Decode returns the body in body, decoded from the given Content-Encoding. A
+// body in an encoding it does not decode, identity included, comes back as it
+// is.
+//
+// That last case returns body's own bytes, not a copy: it drains body as a read
+// would, and the result is valid until the next write to body. A copy would
+// hold the whole body in memory a second time for every rewritten response.
+func Decode(body *bytes.Buffer, encoding string) ([]byte, error) {
 	switch encoding {
 	case Deflate:
-		return decodeDeflate(byteReader.Bytes())
+		return decodeDeflate(body.Bytes())
 
 	case Gzip:
-		return decodeGzip(byteReader)
+		return decodeGzip(body)
 
 	default:
-		return io.ReadAll(byteReader)
+		return body.Next(body.Len()), nil
 	}
 }
 

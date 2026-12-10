@@ -232,3 +232,18 @@ func TestDecode(t *testing.T) {
 		})
 	}
 }
+
+// An identity body is handed back without a copy. Decode runs on every
+// rewritten response, so a copy would hold each body in memory twice.
+func TestDecodeIdentityReturnsTheBufferBytes(t *testing.T) {
+	input := []byte(payload)
+
+	output, err := compressutil.Decode(bytes.NewBuffer(input), compressutil.Identity)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(output) != len(input) || &output[0] != &input[0] {
+		t.Errorf("got a copy of the body, want the buffer's own bytes")
+	}
+}

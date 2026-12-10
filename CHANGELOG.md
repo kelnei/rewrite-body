@@ -2,6 +2,44 @@
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+Verified against Traefik 3.8.1 with Yaegi v0, Traefik's default plugin
+runtime, and with Yaegi v2, which Traefik 3.8 offers as an experimental option.
+The plugin works under both. Configuration is unchanged.
+
+### Changed
+
+- **A rewrite holds one copy of the body fewer.** `compressutil.Decode` read a
+  body it does not decode, identity included, into a new slice with
+  `io.ReadAll`, so every rewrite of an uncompressed response held the body
+  twice. It now returns the buffer's own bytes. Against Traefik 3.8.1 under
+  Yaegi v0, one 100 MiB rewrite peaked at 681 MB of Traefik memory on average
+  over six runs, against 856 MB before. Code that calls `Decode` itself now
+  gets bytes that share memory with the buffer it passed, so changing them
+  changes the buffer.
+
+### Known limitations
+
+- **Under Yaegi v2, a request can put about 47 MiB through its rewrites.**
+  Yaegi v2 limits the CPU time of each request and charges for each byte a
+  regular expression reads, so with one rule a decoded body over 47.68 MiB
+  (50,000,000 bytes) cannot be rewritten, and more rules divide that between
+  them. The client gets an empty reply. Traefik has no setting for the limit,
+  and Yaegi v0 has none. The README's operating notes give the details.
+- Under Yaegi v0, Traefik still does not call the plugin's `Flush`. Under
+  Yaegi v2 it does, so a forwarded stream arrives as the backend flushes it.
+
+### Internal
+
+- CI tests under Yaegi v0.16.3, which Traefik 3.7.18 and later pin, rather
+  than v0.16.1. Its standard library is still frozen at Go 1.22.
+- Measured against Traefik 3.8.1 under both runtimes: rewriting of plain,
+  gzip and deflate bodies; `Vary` on rewritten, skipped, `HEAD`, `POST` and
+  WebSocket requests; WebSocket upgrades; a panic below the plugin; a backend
+  that drops mid-body; streaming; and large bodies.
+- A test checks that `Decode` returns an identity body without a copy.
+
 ## v1.3.1 — 2026-10-22
 
 Four fixes: one to what the plugin logs, three to how it treats the requests
@@ -39,7 +77,6 @@ that capture the log.
   README's note that aborted responses log at ERROR is gone with the re-panic
   it described: a backend that drops the connection mid-body logs at DEBUG,
   as it does on a route without the plugin.
-
 - **Responses whose rewrite depends on `Accept` now say so with
   `Vary: Accept`.** A page was rewritten for a request whose `Accept` header
   allowed HTML and sent as the backend wrote it to one that asked for something
